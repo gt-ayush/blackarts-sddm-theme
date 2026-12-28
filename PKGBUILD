@@ -1,6 +1,6 @@
 # Maintainer: Ayush Kumar Gupta <gt-ayush@outlook.com>
 pkgname=blackarts-sddm-theme
-pkgver=$(date +"%Y%m%d")
+pkgver=1.0.0
 pkgrel=1
 pkgdesc="Blackarts SDDM login screen theme"
 arch=('any')
