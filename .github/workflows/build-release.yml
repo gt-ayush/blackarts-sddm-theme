@@ -2,14 +2,14 @@ name: Build & Release Package
 
 on:
   push:
-    branches: [ main ]
-  workflow_dispatch:
+    branches: [ master ]
 
 permissions:
   contents: write
 
 jobs:
   build:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     container:
       image: archlinux:base
@@ -19,35 +19,74 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Install build dependencies
+      - name: Check if push introduced changes
+        id: changes
         run: |
-          pacman -Sy --noconfirm --needed base-devel git github-cli
+          set -euo pipefail
+          BEFORE="${{ github.event.before }}"
+          AFTER="${{ github.sha }}"
+          ZERO_SHA="0000000000000000000000000000000000000000"
+
+          if [ -z "$BEFORE" ] || [ "$BEFORE" = "$ZERO_SHA" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if git diff --quiet "$BEFORE" "$AFTER" -- .; then
+            echo "No changes between $BEFORE and $AFTER; skipping build."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install build dependencies
+        if: steps.changes.outputs.changed == 'true'
+        run: |
+          pacman -Syu --noconfirm --needed base-devel git github-cli
 
       - name: Prepare non-root builder user
+        if: steps.changes.outputs.changed == 'true'
         run: |
-          useradd -m builder
+          useradd -m -G wheel builder
+          echo "builder ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/builder
+          chmod 0440 /etc/sudoers.d/builder
+          git config --system --add safe.directory "$GITHUB_WORKSPACE"
           chown -R builder:builder "$GITHUB_WORKSPACE"
 
       - name: Build package with makepkg
+        if: steps.changes.outputs.changed == 'true'
         run: |
-          su -s /bin/bash builder -c "cd '$GITHUB_WORKSPACE' && HOME=/home/builder makepkg --noconfirm --noprogressbar"
+          mkdir -p /tmp/pkgout
+          chown builder:builder /tmp/pkgout
+          su -s /bin/bash builder -c "cd '$GITHUB_WORKSPACE' && HOME=/home/builder PKGDEST=/tmp/pkgout makepkg -s --noconfirm --noprogressbar"
 
       - name: Create / update GitHub release and upload package(s)
+        if: steps.changes.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           cd "$GITHUB_WORKSPACE"
 
-          # Read version info from the PKGBUILD
-          set -a
-          . ./PKGBUILD
-          set +a
+          # Read version info from PKGBUILD (supports single or split pkgname)
+          # shellcheck disable=SC1091
+          source ./PKGBUILD
           pkgrel="${pkgrel:-1}"
-          first="${pkgname[0]}"
+          if declare -p pkgname 2>/dev/null | grep -q 'declare -a'; then
+            first="${pkgname[0]}"
+          else
+            first="${pkgname}"
+          fi
+
+          if [ -z "${first:-}" ] || [ -z "${pkgver:-}" ]; then
+            echo "::error::Could not determine pkgname or pkgver from PKGBUILD"
+            exit 1
+          fi
+
           tag="${first}-${pkgver}-${pkgrel}"
 
           shopt -s nullglob
-          pkgs=(*.pkg.tar.zst)
+          pkgs=(/tmp/pkgout/*.pkg.tar.zst)
           if [ ${#pkgs[@]} -eq 0 ]; then
             echo "::error::No .pkg.tar.zst package was produced"
             exit 1
@@ -62,7 +101,7 @@ jobs:
             echo "Creating new release $tag"
             gh release create "$tag" "${pkgs[@]}" \
               -R "$REPO" \
-              --target main \
+              --target "${GITHUB_SHA}" \
               --title "${first} ${pkgver}-${pkgrel}" \
-              --notes "Automated build of ${first} from ${GITHUB_REPOSITORY}."
+              --notes "Automated build of ${first} from ${GITHUB_REPOSITORY} (${GITHUB_SHA})."
           fi
