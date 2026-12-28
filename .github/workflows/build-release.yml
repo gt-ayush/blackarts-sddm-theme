@@ -30,7 +30,7 @@ jobs:
 
       - name: Build package with makepkg
         run: |
-          su -s /bin/bash builder -c "cd '$GITHUB_WORKSPACE' && HOME=/home/builder makepkg --noconfirm --noprogressbar"
+          su -s /bin/bash builder -c "cd '$GITHUB_WORKSPACE' && HOME=/home/builder makepkg --noconfirm --noprogressbar --nodeps"
 
       - name: Create / update GitHub release and upload package(s)
         env:
