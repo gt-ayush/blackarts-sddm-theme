@@ -6,12 +6,10 @@ pkgdesc="Blackarts SDDM login screen theme"
 arch=('any')
 url="https://github.com/gt-ayush/blackarts-sddm-theme"
 license=('GPL3')
-depends=('sddm')
 source=()
-sha256sums=('SKIP')
+sha256sums=()
 
 package() {
-    cd "$srcdir"
     install -dm755 "${pkgdir}/usr/share/sddm/themes"
-    cp -a blackarts "${pkgdir}/usr/share/sddm/themes/"
+    cp -a "$startdir/blackarts" "${pkgdir}/usr/share/sddm/themes/"
 }
