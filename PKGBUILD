@@ -8,11 +8,11 @@ arch=('any')
 url="https://github.com/gt-ayush/blackarts-sddm-theme"
 license=('GPL3')
 depends=('sddm')
-source=()
+source=("$pkgname::git+file://$PWD")
 sha256sums=('SKIP')
 
 package() {
-    cd "$srcdir"
+    cd "$srcdir/$pkgname"
     install -dm755 "$pkgdir/usr/share/sddm/themes"
     cp -a blackarts "$pkgdir/usr/share/sddm/themes/"
 }
