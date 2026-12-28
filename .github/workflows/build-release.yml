@@ -21,7 +21,7 @@ jobs:
 
       - name: Install build dependencies
         run: |
-          pacman -Sy --noconfirm --needed base-devel git
+          pacman -Sy --noconfirm --needed base-devel git github-cli
 
       - name: Prepare non-root builder user
         run: |
@@ -30,7 +30,7 @@ jobs:
 
       - name: Build package with makepkg
         run: |
-          su -s /bin/bash builder -c "cd '$GITHUB_WORKSPACE' && HOME=/home/builder makepkg --noconfirm --noprogressbar --nodeps"
+          su -s /bin/bash builder -c "cd '$GITHUB_WORKSPACE' && HOME=/home/builder makepkg --noconfirm --noprogressbar"
 
       - name: Create / update GitHub release and upload package(s)
         env:
