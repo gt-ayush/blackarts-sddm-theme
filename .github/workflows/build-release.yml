@@ -1,0 +1,68 @@
+name: Build & Release Package
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:base
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install build dependencies
+        run: |
+          pacman -Sy --noconfirm --needed base-devel git
+
+      - name: Prepare non-root builder user
+        run: |
+          useradd -m builder
+          chown -R builder:builder "$GITHUB_WORKSPACE"
+
+      - name: Build package with makepkg
+        run: |
+          su -s /bin/bash builder -c "cd '$GITHUB_WORKSPACE' && HOME=/home/builder makepkg --noconfirm --noprogressbar"
+
+      - name: Create / update GitHub release and upload package(s)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$GITHUB_WORKSPACE"
+
+          # Read version info from the PKGBUILD
+          set -a
+          . ./PKGBUILD
+          set +a
+          pkgrel="${pkgrel:-1}"
+          first="${pkgname[0]}"
+          tag="${first}-${pkgver}-${pkgrel}"
+
+          shopt -s nullglob
+          pkgs=(*.pkg.tar.zst)
+          if [ ${#pkgs[@]} -eq 0 ]; then
+            echo "::error::No .pkg.tar.zst package was produced"
+            exit 1
+          fi
+
+          REPO="${GITHUB_REPOSITORY}"
+
+          if gh release view "$tag" -R "$REPO" >/dev/null 2>&1; then
+            echo "Updating existing release $tag"
+            gh release upload "$tag" "${pkgs[@]}" -R "$REPO" --clobber
+          else
+            echo "Creating new release $tag"
+            gh release create "$tag" "${pkgs[@]}" \
+              -R "$REPO" \
+              --target main \
+              --title "${first} ${pkgver}-${pkgrel}" \
+              --notes "Automated build of ${first} from ${GITHUB_REPOSITORY}."
+          fi
