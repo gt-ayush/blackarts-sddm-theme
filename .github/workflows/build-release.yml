@@ -103,5 +103,5 @@ jobs:
               -R "$REPO" \
               --target "${GITHUB_SHA}" \
               --title "${first} ${pkgver}-${pkgrel}" \
-              --notes "Automated build of ${first} from ${GITHUB_REPOSITORY} (${GITHUB_SHA})."
+              --notes "Automated build of ${first} ${pkgver}-${pkgrel}."
           fi
